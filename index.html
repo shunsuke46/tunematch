@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>tunematch — 知らなかった音楽と出会う</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface2: #1e1e1e;
+    --accent: #e8c84a;
+    --accent2: #ff6b6b;
+    --text: #f0ece0;
+    --muted: #888480;
+    --border: rgba(240,236,224,0.08);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* ── Noise texture overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    opacity: 0.025;
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    padding: 1.25rem 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,10,10,0.85);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .logo span { color: var(--accent); }
+
+  .nav-cta {
+    background: var(--accent);
+    color: #0a0a0a;
+    border: none;
+    padding: 0.5rem 1.25rem;
+    border-radius: 2rem;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.15s;
+    text-decoration: none;
+  }
+  .nav-cta:hover { opacity: 0.85; transform: scale(1.03); }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7rem 2rem 4rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Rotating record background */
+  .record-bg {
+    position: absolute;
+    right: -8vw;
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(70vw, 680px);
+    height: min(70vw, 680px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50%, #1c1c1c 0%, #0f0f0f 40%, #1a1a1a 41%, #111 55%, #1d1d1d 56%, #0d0d0d 70%, #181818 71%, #0a0a0a 85%);
+    animation: spin 28s linear infinite;
+    opacity: 0.55;
+  }
+  .record-bg::before {
+    content: '';
+    position: absolute;
+    inset: 42%;
+    border-radius: 50%;
+    background: #e8c84a22;
+    box-shadow: 0 0 0 3px #e8c84a44;
+  }
+  @keyframes spin { to { transform: translateY(-50%) rotate(360deg); } }
+
+  /* Grooves on record */
+  .record-bg::after {
+    content: '';
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    background: repeating-radial-gradient(circle at 50%, transparent 0px, transparent 8px, rgba(255,255,255,0.015) 8.5px, transparent 9px);
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    max-width: 640px;
+  }
+
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.2s forwards;
+  }
+  .hero-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 2rem;
+    height: 1px;
+    background: var(--accent);
+  }
+
+  .hero-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(3rem, 8vw, 6.5rem);
+    font-weight: 900;
+    line-height: 0.95;
+    letter-spacing: -2px;
+    margin-bottom: 1.75rem;
+    opacity: 0;
+    animation: fadeUp 0.8s ease 0.35s forwards;
+  }
+  .hero-title em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .hero-sub {
+    font-size: 1.05rem;
+    color: var(--muted);
+    max-width: 480px;
+    margin-bottom: 2.5rem;
+    opacity: 0;
+    animation: fadeUp 0.8s ease 0.5s forwards;
+    line-height: 1.8;
+  }
+
+  .hero-actions {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    opacity: 0;
+    animation: fadeUp 0.8s ease 0.65s forwards;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0a0a0a;
+    border: none;
+    padding: 0.9rem 2rem;
+    border-radius: 3rem;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.15s;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .btn-primary:hover { opacity: 0.88; transform: translateY(-2px); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 0.9rem 2rem;
+    border-radius: 3rem;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 400;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .btn-ghost:hover { border-color: rgba(240,236,224,0.3); transform: translateY(-2px); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Scroll indicator */
+  .scroll-hint {
+    position: absolute;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    opacity: 0;
+    animation: fadeUp 1s ease 1.2s forwards;
+  }
+  .scroll-line {
+    width: 1px;
+    height: 3rem;
+    background: linear-gradient(to bottom, var(--accent), transparent);
+    animation: scrollPulse 2s ease-in-out infinite;
+  }
+  @keyframes scrollPulse {
+    0%, 100% { opacity: 0.3; transform: scaleY(0.8); }
+    50% { opacity: 1; transform: scaleY(1); }
+  }
+
+  /* ── HOW IT WORKS ── */
+  .section {
+    padding: 6rem 2rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .section-label {
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1rem;
+  }
+
+  .section-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -1px;
+    margin-bottom: 3.5rem;
+  }
+
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1.5px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+
+  .step {
+    background: var(--surface);
+    padding: 2.5rem 2rem;
+    position: relative;
+    transition: background 0.25s;
+  }
+  .step:hover { background: var(--surface2); }
+
+  .step-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 4rem;
+    font-weight: 900;
+    color: var(--border);
+    line-height: 1;
+    margin-bottom: 1rem;
+    transition: color 0.25s;
+  }
+  .step:hover .step-num { color: rgba(232,200,74,0.15); }
+
+  .step-title {
+    font-size: 1.1rem;
+    font-weight: 500;
+    margin-bottom: 0.75rem;
+    color: var(--text);
+  }
+
+  .step-desc {
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.75;
+  }
+
+  /* ── SWIPE DEMO ── */
+  .demo-section {
+    padding: 5rem 2rem;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .demo-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+    align-items: center;
+  }
+
+  @media (max-width: 700px) {
+    .demo-inner { grid-template-columns: 1fr; gap: 2.5rem; }
+  }
+
+  .demo-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    overflow: hidden;
+    max-width: 320px;
+    margin: 0 auto;
+    user-select: none;
+  }
+
+  .demo-card-art {
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 5rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .demo-card-art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.6));
+  }
+
+  .demo-card-body { padding: 1.25rem 1.5rem 1.5rem; }
+
+  .demo-genre {
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.4rem;
+  }
+
+  .demo-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 0.2rem;
+  }
+
+  .demo-artist { font-size: 0.875rem; color: var(--muted); margin-bottom: 1rem; }
+
+  .demo-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    padding: 0.75rem 0 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .demo-btn {
+    flex: 1;
+    padding: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .demo-btn.like {
+    border-color: rgba(232,200,74,0.3);
+    color: var(--accent);
+  }
+  .demo-btn.like:hover { background: rgba(232,200,74,0.1); }
+  .demo-btn.skip:hover { background: rgba(255,107,107,0.08); border-color: rgba(255,107,107,0.2); color: var(--accent2); }
+
+  /* ── FEATURES ── */
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.5rem;
+  }
+
+  .feature-card {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    transition: border-color 0.25s, transform 0.2s;
+  }
+  .feature-card:hover {
+    border-color: rgba(232,200,74,0.2);
+    transform: translateY(-3px);
+  }
+
+  .feature-icon {
+    font-size: 2rem;
+    margin-bottom: 1rem;
+    display: block;
+  }
+
+  .feature-title {
+    font-size: 1.05rem;
+    font-weight: 500;
+    margin-bottom: 0.6rem;
+  }
+
+  .feature-desc { font-size: 0.875rem; color: var(--muted); line-height: 1.75; }
+
+  /* ── EMAIL SIGNUP ── */
+  .signup-section {
+    padding: 7rem 2rem;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .signup-section::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(232,200,74,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .signup-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 900;
+    letter-spacing: -1px;
+    line-height: 1.1;
+    margin-bottom: 1rem;
+    position: relative;
+  }
+
+  .signup-sub {
+    color: var(--muted);
+    font-size: 1rem;
+    margin-bottom: 2.5rem;
+    position: relative;
+  }
+
+  .email-form {
+    display: flex;
+    gap: 0.75rem;
+    max-width: 480px;
+    margin: 0 auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: relative;
+  }
+
+  .email-input {
+    flex: 1;
+    min-width: 240px;
+    padding: 0.9rem 1.5rem;
+    border-radius: 3rem;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .email-input::placeholder { color: var(--muted); }
+  .email-input:focus { border-color: rgba(232,200,74,0.4); }
+
+  .signup-note {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 1rem;
+    position: relative;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2rem 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .footer-logo {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    font-size: 1.1rem;
+    color: var(--text);
+  }
+  .footer-logo span { color: var(--accent); }
+
+  .footer-copy { font-size: 0.8rem; color: var(--muted); }
+
+  /* ── SCROLL REVEAL ── */
+  .reveal {
+    opacity: 0;
+    transform: translateY(30px);
+    transition: opacity 0.7s ease, transform 0.7s ease;
+  }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+
+  /* ── TICKER ── */
+  .ticker-wrap {
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 0.75rem 0;
+    background: var(--surface);
+  }
+  .ticker-inner {
+    display: flex;
+    gap: 3rem;
+    white-space: nowrap;
+    animation: ticker 22s linear infinite;
+  }
+  .ticker-item {
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-shrink: 0;
+  }
+  .ticker-item::after {
+    content: '♪';
+    color: var(--accent);
+    font-style: normal;
+  }
+  @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: var(--accent);
+    color: #0a0a0a;
+    padding: 0.75rem 1.75rem;
+    border-radius: 3rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    z-index: 9998;
+    transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">tune<span>match</span></div>
+  <a href="#signup" class="nav-cta">早期登録する</a>
+</nav>
+
+<!-- TICKER -->
+<div class="ticker-wrap" style="margin-top: 64px;">
+  <div class="ticker-inner">
+    <!-- items duplicated for seamless loop -->
+    <span class="ticker-item">Dream Pop</span>
+    <span class="ticker-item">Afrobeat</span>
+    <span class="ticker-item">Lo-fi Hip Hop</span>
+    <span class="ticker-item">Bossa Nova</span>
+    <span class="ticker-item">Post-Rock</span>
+    <span class="ticker-item">City Pop</span>
+    <span class="ticker-item">Ambient</span>
+    <span class="ticker-item">Hyperpop</span>
+    <span class="ticker-item">Math Rock</span>
+    <span class="ticker-item">Nu Jazz</span>
+    <span class="ticker-item">Dream Pop</span>
+    <span class="ticker-item">Afrobeat</span>
+    <span class="ticker-item">Lo-fi Hip Hop</span>
+    <span class="ticker-item">Bossa Nova</span>
+    <span class="ticker-item">Post-Rock</span>
+    <span class="ticker-item">City Pop</span>
+    <span class="ticker-item">Ambient</span>
+    <span class="ticker-item">Hyperpop</span>
+    <span class="ticker-item">Math Rock</span>
+    <span class="ticker-item">Nu Jazz</span>
+  </div>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="record-bg"></div>
+  <div class="hero-content">
+    <p class="hero-eyebrow">音楽との新しい出会い</p>
+    <h1 class="hero-title">
+      まだ知らない<br>音楽が、<br><em>待っている。</em>
+    </h1>
+    <p class="hero-sub">
+      tunematchは、あなたが普段聴かないジャンル・アーティストをスワイプ形式で届ける音楽ディスカバリーアプリ。好みのアルゴリズムじゃなく、偶然の出会いを。
+    </p>
+    <div class="hero-actions">
+      <a href="#signup" class="btn-primary">早期アクセスに登録する</a>
+      <a href="#how" class="btn-ghost">どんなアプリ？</a>
+    </div>
+  </div>
+  <div class="scroll-hint">
+    <span>scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section reveal" id="how">
+  <p class="section-label">使い方</p>
+  <h2 class="section-title">シンプルで、<br>中毒になる。</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">01</div>
+      <div class="step-title">曲が届く</div>
+      <div class="step-desc">あなたの普段の趣味とは少し違うジャンルの楽曲が毎日届く。アルゴリズムではなく「意外な発見」を優先する。</div>
+    </div>
+    <div class="step">
+      <div class="step-num">02</div>
+      <div class="step-title">聴いて、スワイプ</div>
+      <div class="step-desc">30秒プレビューを聴いて、気に入ればスワイプ右。刺さらなければ左。直感でOK。</div>
+    </div>
+    <div class="step">
+      <div class="step-num">03</div>
+      <div class="step-title">マイプレイリストへ</div>
+      <div class="step-desc">お気に入りは自動でプレイリストに。SpotifyやApple Musicとも連携予定。</div>
+    </div>
+    <div class="step">
+      <div class="step-num">04</div>
+      <div class="step-title">好みが育つ</div>
+      <div class="step-desc">スワイプを重ねるほど、あなたの「意外と好き」な音楽の輪郭が広がっていく。</div>
+    </div>
+  </div>
+</section>
+
+<!-- DEMO -->
+<section class="demo-section reveal">
+  <div class="demo-inner">
+    <div>
+      <p class="section-label">デモ</p>
+      <h2 class="section-title" style="font-size: clamp(1.8rem,4vw,3rem);">触ってみて<br>ください。</h2>
+      <p style="color: var(--muted); font-size: 0.95rem; line-height: 1.8; max-width: 360px;">
+        スキップするか、お気に入りに追加するか。それだけ。説明書はいらない。
+      </p>
+    </div>
+    <div>
+      <div class="demo-card" id="demoCard">
+        <div class="demo-card-art" id="demoArt" style="background: #1a1232;">
+          <span style="position: relative; z-index:1;">🎸</span>
+        </div>
+        <div class="demo-card-body">
+          <div class="demo-genre" id="demoGenre">Post-Rock</div>
+          <div class="demo-title" id="demoTitle">Weightless</div>
+          <div class="demo-artist" id="demoArtist">Mogwai</div>
+          <div class="demo-actions">
+            <button class="demo-btn skip" onclick="demoSwipe('skip')">✕ スキップ</button>
+            <button class="demo-btn like" onclick="demoSwipe('like')">♡ いいね</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="section reveal">
+  <p class="section-label">特徴</p>
+  <h2 class="section-title">ただのプレイヤーじゃない。</h2>
+  <div class="features-grid">
+    <div class="feature-card">
+      <span class="feature-icon">🎲</span>
+      <div class="feature-title">偶然の発見</div>
+      <div class="feature-desc">「あなたへのおすすめ」じゃなく、普段の自分では絶対出会わなかったかもしれない音楽との出会いを設計。</div>
+    </div>
+    <div class="feature-card">
+      <span class="feature-icon">⚡</span>
+      <div class="feature-title">30秒で判断</div>
+      <div class="feature-desc">プレビューは30秒。通勤中でも、隙間時間でも。気軽にスワイプするだけで自分だけのプレイリストが育つ。</div>
+    </div>
+    <div class="feature-card">
+      <span class="feature-icon">🌍</span>
+      <div class="feature-title">ジャンルを超える</div>
+      <div class="feature-desc">ジャズもアフロビートもシューゲイザーも。世界中の音楽を横断して、あなたの世界を広げる。</div>
+    </div>
+    <div class="feature-card">
+      <span class="feature-icon">🔗</span>
+      <div class="feature-title">Spotify連携（予定）</div>
+      <div class="feature-desc">お気に入りの楽曲はそのままSpotifyやApple Musicに追加。プラットフォームをまたいで使える。</div>
+    </div>
+  </div>
+</section>
+
+<!-- EMAIL SIGNUP -->
+<section class="signup-section reveal" id="signup">
+  <h2 class="signup-title">
+    リリース前に<br>登録する。
+  </h2>
+  <p class="signup-sub">先行ユーザーには優先アクセスをお届けします。</p>
+  <form class="email-form" onsubmit="handleSignup(event)">
+    <input
+      type="email"
+      class="email-input"
+      id="emailInput"
+      placeholder="your@email.com"
+      required
+      autocomplete="email"
+    >
+    <button type="submit" class="btn-primary">登録する</button>
+  </form>
+  <p class="signup-note">スパムは送りません。リリース時にのみご連絡します。</p>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">tune<span>match</span></div>
+  <div class="footer-copy">© 2025 tunematch. All rights reserved.</div>
+</footer>
+
+<!-- TOAST -->
+<div class="toast" id="toast">🎵 登録ありがとうございます！</div>
+
+<script>
+  /* ── Scroll Reveal ── */
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+  /* ── Demo Swipe ── */
+  const songs = [
+    { genre: 'Post-Rock', title: 'Weightless', artist: 'Mogwai', emoji: '🎸', bg: '#1a1232' },
+    { genre: 'Bossa Nova', title: 'Garota de Ipanema', artist: 'João Gilberto', emoji: '🌴', bg: '#0f2a1a' },
+    { genre: 'Ambient', title: 'An Ending (Ascent)', artist: 'Brian Eno', emoji: '🌊', bg: '#0a1f2f' },
+    { genre: 'Afrobeat', title: 'Water No Get Enemy', artist: 'Fela Kuti', emoji: '🥁', bg: '#2a1400' },
+    { genre: 'City Pop', title: 'Plastic Love', artist: 'Mariya Takeuchi', emoji: '🌃', bg: '#1a0a2a' },
+    { genre: 'Math Rock', title: 'Fish', artist: 'toe', emoji: '🎵', bg: '#1e1a0a' },
+    { genre: 'Nu Jazz', title: 'So Beautiful', artist: 'Bonobo', emoji: '🎷', bg: '#0f1a1a' },
+  ];
+  let songIndex = 0;
+
+  function demoSwipe(type) {
+    const card = document.getElementById('demoCard');
+    card.style.transition = 'transform 0.35s ease, opacity 0.35s ease';
+    card.style.transform = type === 'like' ? 'translateX(80px) rotate(8deg)' : 'translateX(-80px) rotate(-8deg)';
+    card.style.opacity = '0';
+
+    setTimeout(() => {
+      songIndex = (songIndex + 1) % songs.length;
+      const s = songs[songIndex];
+      document.getElementById('demoGenre').textContent = s.genre;
+      document.getElementById('demoTitle').textContent = s.title;
+      document.getElementById('demoArtist').textContent = s.artist;
+      document.getElementById('demoArt').style.background = s.bg;
+      document.getElementById('demoArt').querySelector('span').textContent = s.emoji;
+      card.style.transition = 'none';
+      card.style.transform = type === 'like' ? 'translateX(-60px) rotate(-5deg)' : 'translateX(60px) rotate(5deg)';
+      card.style.opacity = '0';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          card.style.transition = 'transform 0.4s cubic-bezier(0.34,1.56,0.64,1), opacity 0.3s ease';
+          card.style.transform = 'translateX(0) rotate(0deg)';
+          card.style.opacity = '1';
+        });
+      });
+    }, 340);
+  }
+
+  /* ── Email Signup ── */
+  function handleSignup(e) {
+    e.preventDefault();
+    const email = document.getElementById('emailInput').value;
+    if (!email) return;
+    document.getElementById('emailInput').value = '';
+    const toast = document.getElementById('toast');
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3500);
+  }
+</script>
+</body>
+</html>
